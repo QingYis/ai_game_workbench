@@ -138,7 +138,8 @@ function parseJsonBody(body: string): unknown {
   }
   try {
     return JSON.parse(body);
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[openAiImages] Failed to parse response body as JSON:", error instanceof Error ? error.message : String(error));
     return body;
   }
 }

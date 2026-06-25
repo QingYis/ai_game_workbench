@@ -288,7 +288,8 @@ export function resolvePublicServerBaseUrl(
       url.pathname = "/";
     }
     return { publicBase: url.toString().replace(/\/$/, "") };
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[assets] Invalid public asset base URL:", error instanceof Error ? error.message : String(error));
     return { error: "公网资源地址必须是有效 HTTPS URL。" };
   }
 }
@@ -302,7 +303,8 @@ function normalizePublicAssetBaseUrl(value: string): string | undefined {
     url.search = "";
     url.hash = "";
     return url.toString().replace(/\/$/, "");
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[assets] Failed to normalize public asset base URL:", error instanceof Error ? error.message : String(error));
     return undefined;
   }
 }
@@ -319,7 +321,8 @@ function readCharacterHeaderValue(value: string | string[] | undefined): string 
   }
   try {
     return decodeURIComponent(raw);
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[assets] Failed to decode character header value:", error instanceof Error ? error.message : String(error));
     return raw;
   }
 }

@@ -603,7 +603,8 @@ export function loadUserApiProviderSettings(): UserApiProviderSettings {
       ? Object.fromEntries(Object.entries(parsed.apiKeys).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
       : {};
     return { providerId, apiKeys };
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[api] Failed to load user API provider settings from localStorage:", error instanceof Error ? error.message : String(error));
     return createDefaultUserApiProviderSettings();
   }
 }
@@ -1155,7 +1156,8 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   try {
     const body = await response.json() as { error?: string };
     return body.error || fallback;
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[api] Failed to read error message from response:", error instanceof Error ? error.message : String(error));
     return fallback;
   }
 }

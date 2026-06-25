@@ -487,7 +487,8 @@ async function readActionReferenceImage(presetsDir: string, referenceImage: stri
     return {
       dataUrl: `data:${contentTypeFromFileName(referenceImage)};base64,${buffer.toString("base64")}`
     };
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[module02] Failed to read action reference image:", error instanceof Error ? error.message : String(error));
     return { error: `动作参考图缺失：${referenceImage}` };
   }
 }
@@ -755,7 +756,8 @@ function extractUrlPathname(value: string | undefined): string | undefined {
   }
   try {
     return new URL(trimmed).pathname;
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[module02] Failed to parse URL pathname:", error instanceof Error ? error.message : String(error));
     return undefined;
   }
 }
@@ -764,7 +766,8 @@ function decodeUrlSegments(pathname: string): string[] {
   const segments = pathname.split("/").filter(Boolean);
   try {
     return segments.map((segment) => decodeURIComponent(segment));
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[module02] Failed to decode URL segments:", error instanceof Error ? error.message : String(error));
     return segments;
   }
 }
@@ -861,7 +864,8 @@ function buildImageDownloadHeaders(url: string, apiKey?: string): HeadersInit | 
         Authorization: `Bearer ${apiKey}`
       };
     }
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[module02] Invalid URL in buildImageDownloadHeaders:", error instanceof Error ? error.message : String(error));
     return undefined;
   }
   return undefined;

@@ -812,7 +812,8 @@ function isAdvancedActionKind(value: string): value is AdvancedActionKind {
 function decodeCharacterHeaderValue(value: string): string {
   try {
     return decodeURIComponent(value);
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[generation] Failed to decode character header value:", error instanceof Error ? error.message : String(error));
     return value;
   }
 }
@@ -869,7 +870,8 @@ async function validatePublicImageUrlContent(value: string): Promise<string | un
 async function readResponsePreview(response: Response): Promise<string> {
   try {
     return (await response.text()).replace(/\s+/g, " ").trim().slice(0, 220);
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[generation] Failed to read response preview:", error instanceof Error ? error.message : String(error));
     return "";
   }
 }
@@ -1057,7 +1059,8 @@ function buildProviderDownloadHeaders(url: string, apiKey?: string): HeadersInit
     if (parsed.hostname === "openrouter.ai" || parsed.hostname.endsWith(".openrouter.ai")) {
       return apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
     }
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[generation] Invalid URL in buildProviderDownloadHeaders:", error instanceof Error ? error.message : String(error));
     return undefined;
   }
   return undefined;
