@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 describe("app routes", () => {
-  it("reports the active storage directory in health checks", async () => {
+  it("reports ok without leaking internal paths in health checks", async () => {
     const app = createApp({ storageDir: tempDir });
 
     const response = await app.inject({
@@ -24,10 +24,7 @@ describe("app routes", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({
-      ok: true,
-      storageDir: tempDir
-    });
+    expect(response.json()).toEqual({ ok: true });
 
     await app.close();
   });

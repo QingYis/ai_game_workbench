@@ -35,7 +35,7 @@ export function createApp(options: CreateAppOptions) {
     methods: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]
   });
 
-  app.get("/api/health", async () => ({ ok: true, storageDir: options.storageDir }));
+  app.get("/api/health", async () => ({ ok: true }));
   registerRuntimeConfigRoutes(app, {
     storageDir: options.storageDir,
     publicAssetBaseUrl: options.publicAssetBaseUrl

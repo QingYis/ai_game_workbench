@@ -1071,9 +1071,21 @@ function isLocalOrPrivateHost(hostname: string): boolean {
   if (host.startsWith("10.") || host.startsWith("192.168.")) {
     return true;
   }
+  if (host.startsWith("169.254.") || host === "metadata.google.internal") {
+    return true;
+  }
+  if (host.startsWith("[") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80")) {
+    return true;
+  }
+  if (host === "0.0.0.0" || host.startsWith("0.")) {
+    return true;
+  }
   const parts = host.split(".").map((part) => Number(part));
   const [first, second] = parts;
-  return parts.length === 4 && first === 172 && second !== undefined && second >= 16 && second <= 31;
+  if (parts.length === 4 && first === 172 && second !== undefined && second >= 16 && second <= 31) {
+    return true;
+  }
+  return false;
 }
 
 function sendGenerationError(error: unknown, reply: { code: (statusCode: number) => { send: (body: unknown) => unknown } }) {
