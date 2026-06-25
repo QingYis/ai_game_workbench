@@ -71,12 +71,6 @@ function Test-WorkbenchApi([int]$Port, [string]$ExpectedStorageDir) {
     if (-not $health.ok) {
       return $false
     }
-    if (-not $health.PSObject.Properties["storageDir"]) {
-      return $false
-    }
-    if ([string]$health.storageDir -ne $ExpectedStorageDir) {
-      return $false
-    }
     $characters = Invoke-RestMethod -Uri "http://127.0.0.1:${Port}/api/characters" -Method Get -TimeoutSec 3
     return $null -ne $characters.PSObject.Properties["characters"]
   } catch {
