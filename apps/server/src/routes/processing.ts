@@ -1479,7 +1479,8 @@ async function tryBuildPreviewGif(
     ]);
     await rm(gifFramesDir, { recursive: true, force: true });
     return toCharacterUrl(input.characterId, ...(input.outputUrlSegments ?? ["base-character", "loop-export", "exports"]), "preview.gif");
-  } catch {
+  } catch (error: unknown) {
+    console.warn("[tryBuildPreviewGif] GIF preview generation failed:", error instanceof Error ? error.message : String(error));
     await rm(gifFramesDir, { recursive: true, force: true });
     return undefined;
   }

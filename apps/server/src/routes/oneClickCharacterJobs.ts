@@ -665,13 +665,15 @@ async function runOptionalAction(
 ): Promise<void> {
   try {
     await action();
-  } catch {
+  } catch (error: unknown) {
+    const message = getErrorMessage(error);
+    console.warn(`[one-click] Optional action "${actionPrefix}" failed: ${message}`);
     for (const stepId of getOptionalStepIds(actionPrefix)) {
       const status = context.getStepStatus(stepId);
       if (status === "completed" || status === "skipped") {
         continue;
       }
-      context.updateStep(stepId, "failed");
+      context.updateStep(stepId, "failed", { error: message });
     }
   }
 }

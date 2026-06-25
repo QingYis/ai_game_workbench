@@ -28,7 +28,11 @@ export function readPublicTunnelConfig(storageDir: string): PublicTunnelConfig |
       publicAssetBaseUrl,
       updatedAt: parsed.updatedAt
     };
-  } catch {
+  } catch (error: unknown) {
+    if (error && typeof error === "object" && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+      return null;
+    }
+    console.warn("[publicTunnel] Failed to read tunnel config:", error instanceof Error ? error.message : String(error));
     return null;
   }
 }

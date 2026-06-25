@@ -283,7 +283,12 @@ async function readStoredProviderSettings(storageDir: string): Promise<unknown> 
   if (!existsSync(path)) {
     return undefined;
   }
-  return parseJsonText(await readFile(path, "utf8")) as unknown;
+  try {
+    return parseJsonText(await readFile(path, "utf8")) as unknown;
+  } catch (error: unknown) {
+    console.warn("[providerSettings] Failed to read provider settings:", error instanceof Error ? error.message : String(error));
+    return undefined;
+  }
 }
 
 async function readStoredProviderSecrets(storageDir: string): Promise<ProviderSecretsDocument> {
@@ -291,7 +296,13 @@ async function readStoredProviderSecrets(storageDir: string): Promise<ProviderSe
   if (!existsSync(path)) {
     return { apiKeys: {} };
   }
-  const parsed = parseJsonText(await readFile(path, "utf8")) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = parseJsonText(await readFile(path, "utf8")) as unknown;
+  } catch (error: unknown) {
+    console.warn("[providerSettings] Failed to read provider secrets:", error instanceof Error ? error.message : String(error));
+    return { apiKeys: {} };
+  }
   if (!isPlainObject(parsed) || !isPlainObject(parsed.apiKeys)) {
     return { apiKeys: {} };
   }
