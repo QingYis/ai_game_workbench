@@ -1,3 +1,5 @@
+import { parseJsonBody } from "./providerHttpUtils";
+
 export interface BuildImageGenerationPayloadInput {
   model: string;
   prompt: string;
@@ -232,16 +234,7 @@ async function parseJsonResponse(response: Response): Promise<unknown> {
   return parsed;
 }
 
-function parseJsonBody(body: string): unknown {
-  if (body.length === 0) {
-    return null;
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    return body;
-  }
-}
+
 
 function extractOpenRouterErrorMessage(statusCode: number, parsed: unknown, rawBody: string): string {
   if (parsed && typeof parsed === "object") {

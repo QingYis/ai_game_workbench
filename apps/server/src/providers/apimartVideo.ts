@@ -1,3 +1,12 @@
+import {
+  parseJsonBody,
+  findStringValue,
+  extractErrorMessage,
+  extractTaskId,
+  extractStatus,
+  asRecord
+} from "./providerHttpUtils";
+
 export interface BuildApimartVideoGenerationPayloadInput {
   model: string;
   prompt: string;
@@ -118,80 +127,6 @@ async function parseJsonResponse(response: Response): Promise<unknown> {
   return parsed;
 }
 
-function parseJsonBody(body: string): unknown {
-  if (!body) {
-    return null;
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    return body;
-  }
-}
-
-function extractTaskId(value: unknown): string | undefined {
-  return findStringValue(value, ["task_id", "taskId", "id"]);
-}
-
-function extractStatus(value: unknown): string {
-  return findStringValue(value, ["status", "state"])?.toLowerCase() ?? "pending";
-}
-
 function extractVideoUrl(value: unknown): string | undefined {
-  return findStringValue(value, ["videoUrl", "video_url", "url"]);
-}
-
-function extractErrorMessage(value: unknown): string | undefined {
-  const direct = findStringValue(value, ["message", "error"]);
-  if (direct) {
-    return direct;
-  }
-  if (value && typeof value === "object") {
-    return extractErrorMessage((value as Record<string, unknown>).error);
-  }
-  return undefined;
-}
-
-function findStringValue(value: unknown, keys: readonly string[]): string | undefined {
-  if (!value) {
-    return undefined;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findStringValue(item, keys);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
-  }
-  if (typeof value !== "object") {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const item = record[key];
-    if (typeof item === "string" && item.trim()) {
-      return item.trim();
-    }
-    if (Array.isArray(item)) {
-      const found = item.find((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
-      if (found) {
-        return found.trim();
-      }
-    }
-  }
-  for (const key of ["data", "result", "videos", "video", "error"]) {
-    const found = findStringValue(record[key], keys);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : { providerResponse: value };
+  return findStringValue(value, ["videoUrl", "video_url", "url"], ["data", "result", "videos", "video", "error"]);
 }
