@@ -1,3 +1,20 @@
+import {
+  parseJsonBody,
+  findStringValue,
+  extractErrorMessage,
+  extractTaskId as baseExtractTaskId,
+  extractStatus,
+  asRecord
+} from "./providerHttpUtils";
+
+function extractTaskId(value: unknown): string | undefined {
+  const direct = baseExtractTaskId(value);
+  if (direct?.startsWith("task_")) {
+    return direct;
+  }
+  return findStringValue(value, ["task_id", "taskId"]);
+}
+
 export interface BuildOpenAiImagesGenerationPayloadInput {
   model: string;
   prompt: string;
@@ -132,29 +149,6 @@ async function parseJsonResponse(response: Response): Promise<unknown> {
   return parsed;
 }
 
-function parseJsonBody(body: string): unknown {
-  if (!body) {
-    return null;
-  }
-  try {
-    return JSON.parse(body);
-  } catch {
-    return body;
-  }
-}
-
-function extractTaskId(value: unknown): string | undefined {
-  const direct = findStringValue(value, ["task_id", "taskId", "id"]);
-  if (direct?.startsWith("task_")) {
-    return direct;
-  }
-  return findStringValue(value, ["task_id", "taskId"]);
-}
-
-function extractStatus(value: unknown): string {
-  return findStringValue(value, ["status", "state"])?.toLowerCase() ?? "pending";
-}
-
 function extractImageUrl(value: unknown): string | undefined {
   const direct = findStringValue(value, ["imageUrl", "image_url", "url", "b64_json"]);
   if (direct) {
@@ -181,59 +175,6 @@ function extractImageUrl(value: unknown): string | undefined {
     }
   }
   return undefined;
-}
-
-function extractErrorMessage(value: unknown): string | undefined {
-  const direct = findStringValue(value, ["message", "error"]);
-  if (direct) {
-    return direct;
-  }
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return extractErrorMessage(record.error);
-  }
-  return undefined;
-}
-
-function findStringValue(value: unknown, keys: readonly string[]): string | undefined {
-  if (!value || typeof value !== "object") {
-    return undefined;
-  }
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findStringValue(item, keys);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const item = record[key];
-    if (typeof item === "string" && item.trim().length > 0) {
-      return item.trim();
-    }
-    if (Array.isArray(item)) {
-      const found = item.find((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
-      if (found) {
-        return found.trim();
-      }
-    }
-  }
-  for (const key of ["data", "result", "error"]) {
-    const found = findStringValue(record[key], keys);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : { providerResponse: value };
 }
 
 function sleep(ms: number): Promise<void> {

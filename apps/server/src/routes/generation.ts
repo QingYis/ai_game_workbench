@@ -8,18 +8,15 @@ import {
   type BuildImageGenerationPayloadInput,
   buildImageGenerationPayload,
   buildVideoGenerationPayload,
-  OpenRouterError,
   OpenRouterClient
 } from "../providers/openRouter";
 import {
   buildOpenAiImagesGenerationPayload,
-  OpenAiImagesClient,
-  OpenAiImagesError
+  OpenAiImagesClient
 } from "../providers/openAiImages";
 import {
   buildApimartVideoGenerationPayload,
-  ApimartVideoClient,
-  ApimartVideoError
+  ApimartVideoClient
 } from "../providers/apimartVideo";
 import {
   generateLocalCodexImage,
@@ -44,7 +41,21 @@ import {
   resolveGenerationProviderModel,
   resolveOpenRouterVideoProvider
 } from "../providerSettings";
-import type { ProviderRequestAuth } from "../providerSettings";
+
+import {
+  extractImageSource,
+  resolveImageBuffer,
+  parseDataUrlImage,
+  extensionFromContentType,
+  buildProviderDownloadHeaders
+} from "./imageUtils";
+import {
+  readProviderRequestAuth,
+  readHeaderString,
+  localCodexResultToProviderResponse,
+  sendGenerationError
+} from "./routeUtils";
+import { findStringValue } from "../providers/providerHttpUtils";
 
 const BUILT_IN_STYLE_REFERENCE_CONTENT_TYPE = "image/png";
 const APIMART_SEEDANCE_1_PRO_QUALITY_MODEL_ID = "apimart/seedance-1.0-pro-quality";
@@ -591,12 +602,7 @@ async function writeDataUrlImageToTempFile(dataUrl: string, tempDir: string, ind
   return filePath;
 }
 
-function localCodexResultToProviderResponse(result: LocalCodexImageGenerationResult): Record<string, unknown> {
-  return {
-    ...result.providerResponse,
-    imageUrl: `data:image/${result.extension};base64,${result.buffer.toString("base64")}`
-  };
-}
+
 
 function isDirectionTemplateKind(kind: string | undefined): kind is DirectionTemplateKind {
   return kind === "idle" || kind === "walk" || kind === "run";
@@ -787,23 +793,7 @@ function readActionKind(input: unknown): AdvancedActionKind | undefined {
   return undefined;
 }
 
-function readProviderRequestAuth(headers: Record<string, unknown>): ProviderRequestAuth {
-  return {
-    providerId: readHeaderString(headers, "x-ai-provider-id"),
-    apiKey: readHeaderString(headers, "x-ai-provider-api-key")
-  };
-}
 
-function readHeaderString(headers: Record<string, unknown>, name: string): string | undefined {
-  const value = headers[name];
-  if (typeof value === "string" && value.trim()) {
-    return value.trim();
-  }
-  if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim()) {
-    return value[0].trim();
-  }
-  return undefined;
-}
 
 function isAdvancedActionKind(value: string): value is AdvancedActionKind {
   return value === "run" || value === "attack-1" || value === "jump";
@@ -895,51 +885,7 @@ function normalizeVideoStatus(response: unknown): string {
   return status;
 }
 
-function extractImageSource(response: unknown): string | undefined {
-  const direct = findStringValue(response, ["imageUrl", "image_url", "url", "b64_json"]);
-  if (direct) {
-    return direct;
-  }
-  if (!response || typeof response !== "object") {
-    return undefined;
-  }
-  const record = response as Record<string, unknown>;
-  for (const key of ["message", "image", "image_url", "result"]) {
-    const nested = record[key];
-    const source = extractImageSource(nested);
-    if (source) {
-      return source;
-    }
-  }
-  const choices = record.choices;
-  if (Array.isArray(choices)) {
-    for (const choice of choices) {
-      const source = extractImageSource(choice);
-      if (source) {
-        return source;
-      }
-    }
-  }
-  const images = record.images;
-  if (Array.isArray(images)) {
-    for (const image of images) {
-      const source = extractImageSource(image);
-      if (source) {
-        return source;
-      }
-    }
-  }
-  const data = record.data;
-  if (Array.isArray(data)) {
-    for (const item of data) {
-      const source = extractImageSource(item);
-      if (source) {
-        return source;
-      }
-    }
-  }
-  return undefined;
-}
+
 
 function extractVideoUrl(response: unknown): string | undefined {
   const direct = findStringValue(response, ["videoUrl", "video_url", "url"]);
@@ -976,70 +922,11 @@ function extractVideoUrl(response: unknown): string | undefined {
   return undefined;
 }
 
-function findStringValue(value: unknown, keys: readonly string[]): string | undefined {
-  if (!value || typeof value !== "object") {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const item = record[key];
-    if (typeof item === "string" && item.trim().length > 0) {
-      return item;
-    }
-  }
-  for (const key of ["message", "image_url", "image", "data", "result"]) {
-    const nested = record[key];
-    const found = findStringValue(nested, keys);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
-}
 
-async function resolveImageBuffer(source: string, apiKey?: string): Promise<{ buffer: Buffer; extension: "png" | "jpg" | "webp" }> {
-  if (source.startsWith("data:")) {
-    return parseDataUrlImage(source);
-  }
-  if (/^[A-Za-z0-9+/]+={0,2}$/.test(source) && source.length > 64) {
-    return {
-      buffer: Buffer.from(source, "base64"),
-      extension: "png"
-    };
-  }
-  const response = await fetch(source, {
-    headers: buildProviderDownloadHeaders(source, apiKey)
-  });
-  if (!response.ok) {
-    throw new Error(`下载生成图片失败：${response.status}`);
-  }
-  const contentType = response.headers.get("content-type") ?? "";
-  return {
-    buffer: Buffer.from(await response.arrayBuffer()),
-    extension: extensionFromContentType(contentType)
-  };
-}
 
-function parseDataUrlImage(source: string): { buffer: Buffer; extension: "png" | "jpg" | "webp" } {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(source);
-  if (!match) {
-    throw new Error("OpenRouter 返回的图片 data URL 无法解析。");
-  }
-  return {
-    buffer: Buffer.from(match[2] ?? "", "base64"),
-    extension: extensionFromContentType(match[1] ?? "image/png")
-  };
-}
 
-function extensionFromContentType(contentType: string): "png" | "jpg" | "webp" {
-  if (contentType.includes("jpeg") || contentType.includes("jpg")) {
-    return "jpg";
-  }
-  if (contentType.includes("webp")) {
-    return "webp";
-  }
-  return "png";
-}
+
+
 
 async function downloadToFile(url: string, localPath: string, apiKey: string): Promise<void> {
   const response = await fetch(url, {
@@ -1051,17 +938,7 @@ async function downloadToFile(url: string, localPath: string, apiKey: string): P
   await writeFile(localPath, Buffer.from(await response.arrayBuffer()));
 }
 
-function buildProviderDownloadHeaders(url: string, apiKey?: string): HeadersInit | undefined {
-  try {
-    const parsed = new URL(url);
-    if (parsed.hostname === "openrouter.ai" || parsed.hostname.endsWith(".openrouter.ai")) {
-      return apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
+
 
 function isLocalOrPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
@@ -1076,26 +953,4 @@ function isLocalOrPrivateHost(hostname: string): boolean {
   return parts.length === 4 && first === 172 && second !== undefined && second >= 16 && second <= 31;
 }
 
-function sendGenerationError(error: unknown, reply: { code: (statusCode: number) => { send: (body: unknown) => unknown } }) {
-  if (error instanceof OpenRouterError) {
-    return reply.code(error.statusCode).send({
-      error: error.message,
-      providerStatus: error.statusCode
-    });
-  }
-  if (error instanceof OpenAiImagesError) {
-    return reply.code(error.statusCode).send({
-      error: error.message,
-      providerStatus: error.statusCode
-    });
-  }
-  if (error instanceof ApimartVideoError) {
-    return reply.code(error.statusCode).send({
-      error: error.message,
-      providerStatus: error.statusCode
-    });
-  }
-  return reply.code(500).send({
-    error: error instanceof Error ? error.message : String(error)
-  });
-}
+

@@ -7,13 +7,11 @@ import type { FastifyInstance } from "fastify";
 import { findPixelSpriteAction, PIXEL_SPRITE_ACTIONS } from "@ai-game-workbench/core";
 import {
   buildSpriteSheetGenerationPayload,
-  OpenRouterClient,
-  OpenRouterError
+  OpenRouterClient
 } from "../providers/openRouter";
 import {
   buildOpenAiImagesGenerationPayload,
-  OpenAiImagesClient,
-  OpenAiImagesError
+  OpenAiImagesClient
 } from "../providers/openAiImages";
 import {
   generateLocalCodexImage,
@@ -24,7 +22,17 @@ import {
 import type { AppConfig } from "../config";
 import { resolvePublicServerBaseUrl } from "./assets";
 import { resolveGenerationProviderModel } from "../providerSettings";
-import type { ProviderRequestAuth } from "../providerSettings";
+import {
+  extractImageSource,
+  resolveImageBuffer,
+  parseDataUrlImage,
+  extensionFromContentType
+} from "./imageUtils";
+import {
+  readProviderRequestAuth,
+  localCodexResultToProviderResponse,
+  sendGenerationError
+} from "./routeUtils";
 import { readModule02ActionReferenceBuffer } from "../module02ActionReferences";
 import { readModule02WorkflowConfig } from "./workflowConfig";
 import {
@@ -549,12 +557,7 @@ async function runLocalCodexSpriteSheetGeneration(
   }
 }
 
-function localCodexResultToProviderResponse(result: LocalCodexImageGenerationResult): Record<string, unknown> {
-  return {
-    ...result.providerResponse,
-    imageUrl: `data:image/${result.extension};base64,${result.buffer.toString("base64")}`
-  };
-}
+
 
 async function storeGeneratedSpriteSheet(
   providerResponse: unknown,
@@ -727,23 +730,7 @@ function readPixelCharacterId(input: unknown): string | undefined {
   return undefined;
 }
 
-function readProviderRequestAuth(headers: Record<string, unknown>): ProviderRequestAuth {
-  return {
-    providerId: readHeaderString(headers, "x-ai-provider-id"),
-    apiKey: readHeaderString(headers, "x-ai-provider-api-key")
-  };
-}
 
-function readHeaderString(headers: Record<string, unknown>, name: string): string | undefined {
-  const value = headers[name];
-  if (typeof value === "string" && value.trim()) {
-    return value.trim();
-  }
-  if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim()) {
-    return value[0].trim();
-  }
-  return undefined;
-}
 
 function extractUrlPathname(value: string | undefined): string | undefined {
   const trimmed = value?.trim();
@@ -769,103 +756,9 @@ function decodeUrlSegments(pathname: string): string[] {
   }
 }
 
-function extractImageSource(response: unknown): string | undefined {
-  const direct = findStringValue(response, ["imageUrl", "image_url", "url", "b64_json"]);
-  if (direct) {
-    return direct;
-  }
-  if (!response || typeof response !== "object") {
-    return undefined;
-  }
-  const record = response as Record<string, unknown>;
-  for (const key of ["message", "image", "image_url", "result"]) {
-    const source = extractImageSource(record[key]);
-    if (source) {
-      return source;
-    }
-  }
-  for (const key of ["choices", "images", "data"]) {
-    const values = record[key];
-    if (!Array.isArray(values)) {
-      continue;
-    }
-    for (const value of values) {
-      const source = extractImageSource(value);
-      if (source) {
-        return source;
-      }
-    }
-  }
-  return undefined;
-}
 
-function findStringValue(value: unknown, keys: readonly string[]): string | undefined {
-  if (!value || typeof value !== "object") {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const item = record[key];
-    if (typeof item === "string" && item.trim().length > 0) {
-      return item;
-    }
-  }
-  for (const key of ["message", "image_url", "image", "data", "result"]) {
-    const found = findStringValue(record[key], keys);
-    if (found) {
-      return found;
-    }
-  }
-  return undefined;
-}
 
-async function resolveImageBuffer(source: string, apiKey?: string): Promise<{ buffer: Buffer; extension: "png" | "jpg" | "webp" }> {
-  if (source.startsWith("data:")) {
-    return parseDataUrlImage(source);
-  }
-  if (/^[A-Za-z0-9+/]+={0,2}$/.test(source) && source.length > 64) {
-    return {
-      buffer: Buffer.from(source, "base64"),
-      extension: "png"
-    };
-  }
-  const response = await fetch(source, {
-    headers: buildImageDownloadHeaders(source, apiKey)
-  });
-  if (!response.ok) {
-    throw new Error(`下载生成图片失败：${response.status}`);
-  }
-  const contentType = response.headers.get("content-type") ?? "";
-  return {
-    buffer: Buffer.from(await response.arrayBuffer()),
-    extension: extensionFromContentType(contentType)
-  };
-}
 
-function parseDataUrlImage(source: string): { buffer: Buffer; extension: "png" | "jpg" | "webp" } {
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(source);
-  if (!match) {
-    throw new Error("OpenRouter 返回的图片 data URL 无法解析。");
-  }
-  return {
-    buffer: Buffer.from(match[2] ?? "", "base64"),
-    extension: extensionFromContentType(match[1] ?? "image/png")
-  };
-}
-
-function buildImageDownloadHeaders(url: string, apiKey?: string): HeadersInit | undefined {
-  try {
-    const parsed = new URL(url);
-    if (apiKey && (parsed.hostname === "openrouter.ai" || parsed.hostname.endsWith(".openrouter.ai"))) {
-      return {
-        Authorization: `Bearer ${apiKey}`
-      };
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
 
 function parseFrameIndex(value: string): number {
   const match = /(\d+)/.exec(value);
@@ -918,15 +811,7 @@ function getImageExtension(filename: string, mimeType: string): string {
   return ".png";
 }
 
-function extensionFromContentType(contentType: string): "png" | "jpg" | "webp" {
-  if (contentType.includes("jpeg") || contentType.includes("jpg")) {
-    return "jpg";
-  }
-  if (contentType.includes("webp")) {
-    return "webp";
-  }
-  return "png";
-}
+
 
 function contentTypeFromFileName(fileName: string): string {
   const lower = fileName.toLowerCase();
@@ -939,26 +824,7 @@ function contentTypeFromFileName(fileName: string): string {
   return "image/png";
 }
 
-function sendGenerationError(error: unknown, reply: { code: (statusCode: number) => { send: (body: unknown) => unknown } }) {
-  if (error instanceof OpenRouterError) {
-    return reply.code(error.statusCode).send({
-      error: error.message,
-      providerStatus: error.statusCode
-    });
-  }
-  if (error instanceof OpenAiImagesError) {
-    return reply.code(error.statusCode).send({
-      error: error.message,
-      providerStatus: error.statusCode
-    });
-  }
-  if (error instanceof Error) {
-    return reply.code(500).send({
-      error: error.message
-    });
-  }
-  throw error;
-}
+
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
